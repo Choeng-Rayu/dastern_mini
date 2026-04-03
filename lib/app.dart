@@ -10,9 +10,7 @@ import 'presentation/providers/reminder_provider.dart';
 import 'presentation/providers/medication_provider.dart';
 import 'presentation/theme/theme.dart';
 import 'presentation/screens/main_navigation_screen.dart';
-import 'presentation/screens/welcome_screen.dart';
-import 'presentation/screens/login_screen.dart';
-import 'presentation/screens/register_screen.dart';
+import 'presentation/screens/splash_screen.dart';
 import 'presentation/screens/dashboard_screen.dart';
 import 'presentation/screens/medications_screen.dart';
 import 'presentation/screens/medicine_form_screen.dart';
@@ -59,7 +57,7 @@ class _DasternAppState extends State<DasternApp> with WidgetsBindingObserver {
     if (!mounted) return;
 
     final authProvider = context.read<AuthProvider>();
-    if (!authProvider.isLoggedIn) return;
+    if (!authProvider.isReady) return;
 
     final reminderProvider = context.read<ReminderProvider>();
     final medicationProvider = context.read<MedicationProvider>();
@@ -150,7 +148,7 @@ class _DasternAppState extends State<DasternApp> with WidgetsBindingObserver {
 
         return MaterialApp.router(
           // Application metadata
-          title: 'DasTern',
+          title: 'DasTern Mini',
           debugShowCheckedModeBanner: false,
 
           // Localization configuration
@@ -183,48 +181,24 @@ class _DasternAppState extends State<DasternApp> with WidgetsBindingObserver {
     return GoRouter(
       initialLocation: '/',
       redirect: (context, state) {
-        final isLoggedIn = authProvider.isLoggedIn;
         final isLoading = authProvider.isLoading;
+        final isFirstLaunch = authProvider.isFirstLaunch;
 
         // Wait for auth to initialize
         if (isLoading) {
           return null;
         }
 
-        final isAuthRoute = state.matchedLocation == '/' ||
-            state.matchedLocation == '/login' ||
-            state.matchedLocation == '/register';
-
-        // If not logged in and trying to access protected route, redirect to welcome
-        if (!isLoggedIn && !isAuthRoute) {
-          return '/';
-        }
-
-        // If logged in and on auth route, redirect to dashboard
-        if (isLoggedIn && isAuthRoute) {
+        // If on splash screen and not first launch, go to dashboard
+        if (state.matchedLocation == '/' && !isFirstLaunch) {
           return '/dashboard';
         }
 
         return null;
       },
       routes: [
-        // Welcome Screen
-        GoRoute(
-          path: '/',
-          builder: (context, state) => const WelcomeScreen(),
-        ),
-
-        // Login Screen
-        GoRoute(
-          path: '/login',
-          builder: (context, state) => const LoginScreen(),
-        ),
-
-        // Register Screen
-        GoRoute(
-          path: '/register',
-          builder: (context, state) => const RegisterScreen(),
-        ),
+        // Splash Screen (first launch)
+        GoRoute(path: '/', builder: (context, state) => const SplashScreen()),
 
         // Main App Navigation (Dashboard, Medicine List, etc.)
         StatefulShellRoute.indexedStack(

@@ -81,71 +81,72 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildHeader(AppLocalizations l10n) {
-    final authProvider = Provider.of<AuthProvider>(context);
+    final theme = Theme.of(context);
+    final now = DateTime.now();
+    final dateFormat = DateFormat('EEEE, MMMM d');
 
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.1),
-                blurRadius: 8,
-              ),
-            ],
-          ),
-          child: const CircleAvatar(
-            backgroundColor: Color(0xFF4DD0E1),
-            radius: 24,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      child: Row(
+        children: [
+          // App Icon/Logo
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: Icon(
-              Icons.person,
-              color: Colors.white,
+              Icons.medical_services,
+              color: theme.colorScheme.primary,
               size: 28,
             ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.patient,
-                style: TextStyle(
-                  color: Colors.white.withOpacity(0.8),
-                  fontSize: 14,
+          const SizedBox(width: 16),
+          // Date and Welcome
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  dateFormat.format(now),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: Colors.white.withOpacity(0.8),
+                  ),
                 ),
-              ),
-              Text(
-                authProvider.currentPatient?.name ?? 'Guest',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+                const SizedBox(height: 4),
+                Text(
+                  l10n.medications,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
-        IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.2),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.notifications,
-              color: Colors.white,
+              ],
             ),
           ),
-          onPressed: () => context.push('/today-reminders'),
-        ),
-      ],
+          // Notification Bell
+          IconButton(
+            onPressed: () => context.push('/today-reminders'),
+            icon: Badge(
+              isLabelVisible: _hasPendingReminders(),
+              child: Icon(
+                Icons.notifications_outlined,
+                color: Colors.white.withOpacity(0.9),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
+  }
+
+  bool _hasPendingReminders() {
+    final historyProvider =
+        Provider.of<IntakeHistoryProvider>(context, listen: false);
+    final todayHistories = historyProvider.getTodayHistories();
+    return todayHistories.any((h) => h.status == IntakeStatus.pending);
   }
 
   Widget _buildGreeting(AppLocalizations l10n, bool isDarkMode) {

@@ -1,155 +1,106 @@
 import 'package:flutter/material.dart';
-import '../../services/storage_service.dart';
+import '../../services/database_service.dart';
 import '../../models/patient.dart';
-import '../../models/medication.dart';
 
-/// Provider to manage authentication state
+/// Provider to manage user state (offline mode - no authentication)
 class AuthProvider extends ChangeNotifier {
-  final StorageService _storageService = StorageService();
+  final DatabaseService _dbService = DatabaseService.instance;
 
-  // ============ BYPASS ACCOUNT FOR DEVELOPMENT ============
-  // This account allows quick login without registration
-  static const String _bypassPhone = '012345678';
-  static const String _bypassPassword = 'demo123';
-  static final Patient _bypassPatient = Patient(
-    name: 'Demo User',
-    tel: _bypassPhone,
-    familyContact: '0987654321',
-    bloodtype: 'O+',
-    dateOfBirth: DateTime(1990, 1, 1),
-    address: 'Phnom Penh, Cambodia',
-    weight: 70.0,
+  // Default local user for first launch
+  static final Patient _defaultPatient = Patient(
+    name: 'User',
+    tel: 'local_user',
+    familyContact: '',
+    bloodtype: '',
+    dateOfBirth: DateTime(2000, 1, 1),
+    address: '',
+    weight: null,
   );
-  // ======================================================
 
-  bool _isLoggedIn = false;
   Patient? _currentPatient;
   bool _isLoading = true;
+  bool _isFirstLaunch = false;
 
-  bool get isLoggedIn => _isLoggedIn;
   Patient? get currentPatient => _currentPatient;
   String? get userName => _currentPatient?.name;
   String? get userPhone => _currentPatient?.tel;
   bool get isLoading => _isLoading;
+  bool get isReady => !_isLoading && _currentPatient != null;
+  bool get isFirstLaunch => _isFirstLaunch;
+
+  // For backwards compatibility with existing code
+  bool get isLoggedIn => isReady;
 
   void _log(String message) {
     debugPrint('👤 [AuthProvider] $message');
   }
 
-  /// Initialize auth state from storage and create bypass account if needed
+  /// Initialize - load existing patient or create default
   Future<void> initialize() async {
     _log('Initializing auth state...');
     _isLoading = true;
     notifyListeners();
 
-    // Ensure bypass account exists
-    await _ensureBypassAccountExists();
+    try {
+      // Check if this is first launch
+      _isFirstLaunch = await _dbService.isFirstLaunch();
 
-    _isLoggedIn = await _storageService.isLoggedIn();
+      // Try to load existing patient
+      _currentPatient = await _dbService.getPatient();
 
-    if (_isLoggedIn) {
-      _currentPatient = await _storageService.getPatientData();
-      _log('✅ Auth initialized: User ${_currentPatient?.tel}');
-    } else {
-      _log('No user logged in');
+      if (_currentPatient == null) {
+        // First launch - create default patient
+        _log('First launch - creating default patient');
+        await _dbService.savePatient(_defaultPatient);
+        _currentPatient = _defaultPatient;
+      } else {
+        _log('✅ Patient loaded: ${_currentPatient?.name}');
+      }
+    } catch (e) {
+      _log('❌ Error initializing: $e');
+      // Create default patient on error
+      _currentPatient = _defaultPatient;
     }
 
     _isLoading = false;
     notifyListeners();
   }
 
-  /// Ensure bypass/demo account exists for easy development login
-  Future<void> _ensureBypassAccountExists() async {
-    try {
-      // Check if bypass account exists
-      final exists = await _storageService.verifyCredentials(
-        phone: _bypassPhone,
-        password: _bypassPassword,
-      );
-
-      if (!exists) {
-        // Create bypass account
-        _log('🔧 Creating bypass account for development...');
-        await _storageService.saveUserData(
-          patient: _bypassPatient,
-          password: _bypassPassword,
-        );
-        _log(
-            '✅ Bypass account created (Phone: $_bypassPhone, Password: $_bypassPassword)');
-      } else {
-        _log('✓ Bypass account exists');
-      }
-    } catch (e) {
-      _log('⚠️ Error ensuring bypass account: $e');
-    }
-  }
-
-  /// Login with credentials
-  Future<bool> login({
-    required String phone,
-    required String password,
-  }) async {
-    _log('Attempting login for phone: $phone');
-
-    // Verify credentials
-    final isValid = await _storageService.verifyCredentials(
-      phone: phone,
-      password: password,
-    );
-
-    if (isValid) {
-      _isLoggedIn = true;
-      _currentPatient = await _storageService.getPatientData();
-      notifyListeners();
-      _log('✅ Login successful for: ${_currentPatient?.tel}');
-      return true;
-    }
-
-    _log('❌ Login failed: Invalid credentials');
-    return false;
-  }
-
-  /// Register new user with complete patient data
-  Future<void> register({
-    required Patient patient,
-    required String password,
-  }) async {
-    _log('Registering new user: ${patient.tel}');
-
-    await _storageService.saveUserData(
-      patient: patient,
-      password: password,
-    );
-
-    _isLoggedIn = true;
-    _currentPatient = patient;
+  /// Mark first launch as complete (after splash screen)
+  Future<void> completeFirstLaunch() async {
+    await _dbService.setFirstLaunchComplete();
+    _isFirstLaunch = false;
     notifyListeners();
-
-    _log('✅ Registration successful: ${patient.tel}');
-  }
-
-  /// Logout
-  Future<void> logout() async {
-    _log('Logging out user: ${_currentPatient?.tel}');
-
-    await _storageService.clearAuthData();
-    _isLoggedIn = false;
-    _currentPatient = null;
-    notifyListeners();
-
-    _log('✅ Logout successful');
   }
 
   /// Update patient data
   Future<void> updatePatient(Patient patient) async {
-    final password = await _storageService.getPassword();
-    if (password != null) {
-      await _storageService.saveUserData(
-        patient: patient,
-        password: password,
-      );
-      _currentPatient = patient;
-      notifyListeners();
-    }
+    await _dbService.updatePatient(patient);
+    _currentPatient = patient;
+    notifyListeners();
+    _log('✅ Patient updated: ${patient.name}');
+  }
+
+  /// Logout (for backwards compatibility - clears current patient)
+  Future<void> logout() async {
+    _currentPatient = null;
+    notifyListeners();
+    _log('✅ User logged out');
+  }
+
+  /// Login (for backwards compatibility - returns success)
+  Future<bool> login({required String phone, required String password}) async {
+    _log('Logging in user: $phone');
+    await initialize();
+    return _currentPatient != null;
+  }
+
+  /// Register (for backwards compatibility - creates/updates patient with full data)
+  Future<void> register(
+      {required Patient patient, required String password}) async {
+    await _dbService.savePatient(patient);
+    _currentPatient = patient;
+    notifyListeners();
+    _log('✅ User registered: ${patient.name}');
   }
 }

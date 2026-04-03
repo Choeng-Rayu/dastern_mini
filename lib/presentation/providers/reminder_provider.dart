@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import '../../services/storage_service.dart';
+import '../../services/database_service.dart';
 import '../../models/reminder.dart';
 import '../../models/medication.dart';
 
 /// Provider to manage reminders with auto-generation from medications
 class ReminderProvider extends ChangeNotifier {
-  final StorageService _storageService = StorageService();
+  final DatabaseService _dbService = DatabaseService.instance;
 
   List<Reminder> _reminders = [];
   bool _isLoading = true;
@@ -18,7 +18,7 @@ class ReminderProvider extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    _reminders = await _storageService.getReminders();
+    _reminders = await _dbService.getReminders();
 
     _isLoading = false;
     notifyListeners();
@@ -44,10 +44,20 @@ class ReminderProvider extends ChangeNotifier {
 
     // Define default times
     final morningTime = DateTime(now.year, now.month, now.day, 8, 0); // 8:00 AM
-    final afternoonTime =
-        DateTime(now.year, now.month, now.day, 14, 0); // 2:00 PM
-    final eveningTime =
-        DateTime(now.year, now.month, now.day, 20, 0); // 8:00 PM
+    final afternoonTime = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      14,
+      0,
+    ); // 2:00 PM
+    final eveningTime = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      20,
+      0,
+    ); // 8:00 PM
 
     // All days of the week
     final allDays = WeekDay.values;
@@ -89,7 +99,7 @@ class ReminderProvider extends ChangeNotifier {
   /// Add new reminder
   Future<Reminder> addReminder(Reminder reminder) async {
     _reminders.add(reminder);
-    await _storageService.saveReminders(_reminders);
+    await _dbService.saveReminder(reminder);
     notifyListeners();
     return reminder;
   }
@@ -99,7 +109,7 @@ class ReminderProvider extends ChangeNotifier {
     final index = _reminders.indexWhere((rem) => rem.id == reminder.id);
     if (index != -1) {
       _reminders[index] = reminder;
-      await _storageService.saveReminders(_reminders);
+      await _dbService.updateReminder(reminder);
       notifyListeners();
     }
   }
@@ -107,14 +117,19 @@ class ReminderProvider extends ChangeNotifier {
   /// Delete reminder
   Future<void> deleteReminder(String reminderId) async {
     _reminders.removeWhere((rem) => rem.id == reminderId);
-    await _storageService.saveReminders(_reminders);
+    await _dbService.deleteReminder(reminderId);
     notifyListeners();
   }
 
   /// Delete all reminders for a medication
   Future<void> deleteRemindersForMedication(String medicationId) async {
+    final remindersToDelete = _reminders
+        .where((rem) => rem.medicationId == medicationId)
+        .toList();
     _reminders.removeWhere((rem) => rem.medicationId == medicationId);
-    await _storageService.saveReminders(_reminders);
+    for (final reminder in remindersToDelete) {
+      await _dbService.deleteReminder(reminder.id);
+    }
     notifyListeners();
   }
 
@@ -125,15 +140,17 @@ class ReminderProvider extends ChangeNotifier {
       _reminders[index] = _reminders[index].copyWith(
         isActive: !_reminders[index].isActive,
       );
-      await _storageService.saveReminders(_reminders);
+      await _dbService.updateReminder(_reminders[index]);
       notifyListeners();
     }
   }
 
   /// Clear all reminders
   Future<void> clearAllReminders() async {
+    for (final reminder in _reminders) {
+      await _dbService.deleteReminder(reminder.id);
+    }
     _reminders.clear();
-    await _storageService.saveReminders(_reminders);
     notifyListeners();
   }
 }

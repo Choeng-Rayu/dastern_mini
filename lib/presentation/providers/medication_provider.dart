@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import '../../services/storage_service.dart';
+import '../../services/database_service.dart';
 import '../../models/medication.dart';
 
 /// Provider to manage medications with CRUD operations
 class MedicationProvider extends ChangeNotifier {
-  final StorageService _storageService = StorageService();
+  final DatabaseService _dbService = DatabaseService.instance;
 
   List<Medication> _medications = [];
   bool _isLoading = true;
@@ -17,7 +17,7 @@ class MedicationProvider extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    _medications = await _storageService.getMedications();
+    _medications = await _dbService.getMedications();
 
     _isLoading = false;
     notifyListeners();
@@ -35,7 +35,7 @@ class MedicationProvider extends ChangeNotifier {
   /// Add new medication
   Future<Medication> addMedication(Medication medication) async {
     _medications.add(medication);
-    await _storageService.saveMedications(_medications);
+    await _dbService.saveMedication(medication);
     notifyListeners();
     return medication;
   }
@@ -45,7 +45,7 @@ class MedicationProvider extends ChangeNotifier {
     final index = _medications.indexWhere((med) => med.id == medication.id);
     if (index != -1) {
       _medications[index] = medication;
-      await _storageService.saveMedications(_medications);
+      await _dbService.updateMedication(medication);
       notifyListeners();
     }
   }
@@ -53,14 +53,16 @@ class MedicationProvider extends ChangeNotifier {
   /// Delete medication
   Future<void> deleteMedication(String medicationId) async {
     _medications.removeWhere((med) => med.id == medicationId);
-    await _storageService.saveMedications(_medications);
+    await _dbService.deleteMedication(medicationId);
     notifyListeners();
   }
 
   /// Clear all medications
   Future<void> clearAllMedications() async {
+    for (final medication in _medications) {
+      await _dbService.deleteMedication(medication.id);
+    }
     _medications.clear();
-    await _storageService.saveMedications(_medications);
     notifyListeners();
   }
 }

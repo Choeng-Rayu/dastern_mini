@@ -8,10 +8,16 @@ import 'presentation/providers/medication_provider.dart';
 import 'presentation/providers/reminder_provider.dart';
 import 'presentation/providers/intake_history_provider.dart';
 import 'services/notification_service.dart';
+import 'services/database_service.dart';
 
 void main() async {
   // Ensure Flutter bindings are initialized
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Initialize database first
+  debugPrint('📱 [Main] Initializing database...');
+  await DatabaseService.instance.database;
+  debugPrint('📱 [Main] Database initialized');
 
   // Initialize notification service
   final notificationService = NotificationService();
@@ -21,7 +27,7 @@ void main() async {
   final settingsProvider = SettingsProvider();
   await settingsProvider.initialize();
 
-  // Initialize auth provider
+  // Initialize auth provider (loads/creates local user)
   final authProvider = AuthProvider();
   await authProvider.initialize();
 
@@ -37,19 +43,14 @@ void main() async {
   final intakeHistoryProvider = IntakeHistoryProvider();
   await intakeHistoryProvider.initialize();
 
-  // Schedule today's reminders
-  if (authProvider.currentPatient != null) {
-    debugPrint(
-        '📱 [Main] Scheduling today\'s reminders for user: ${authProvider.currentPatient!.tel}');
-    final todayReminders = reminderProvider.getTodayReminders();
-    debugPrint('📱 [Main] Found ${todayReminders.length} reminders for today');
-    await notificationService.scheduleRemindersForToday(
-      reminders: todayReminders,
-      medications: medicationProvider.medications,
-    );
-  } else {
-    debugPrint('📱 [Main] No user logged in, skipping reminder scheduling');
-  }
+  // Schedule today's reminders (no auth check needed - offline mode)
+  debugPrint('📱 [Main] Scheduling today\'s reminders...');
+  final todayReminders = reminderProvider.getTodayReminders();
+  debugPrint('📱 [Main] Found ${todayReminders.length} reminders for today');
+  await notificationService.scheduleRemindersForToday(
+    reminders: todayReminders,
+    medications: medicationProvider.medications,
+  );
 
   runApp(
     MultiProvider(

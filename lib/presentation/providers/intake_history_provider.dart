@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import '../../services/storage_service.dart';
+import '../../services/database_service.dart';
 import '../../models/intakeHistory.dart';
 import '../../models/reminder.dart';
 
 /// Provider to manage intake history with local storage
 class IntakeHistoryProvider extends ChangeNotifier {
-  final StorageService _storageService = StorageService();
+  final DatabaseService _dbService = DatabaseService.instance;
 
   List<IntakeHistory> _histories = [];
   bool _isLoading = true;
@@ -18,7 +18,7 @@ class IntakeHistoryProvider extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    _histories = await _storageService.getIntakeHistories();
+    _histories = await _dbService.getIntakeHistories();
 
     _isLoading = false;
     notifyListeners();
@@ -39,9 +39,11 @@ class IntakeHistoryProvider extends ChangeNotifier {
     final tomorrow = today.add(const Duration(days: 1));
 
     return _histories
-        .where((history) =>
-            history.scheduledTime.isAfter(today) &&
-            history.scheduledTime.isBefore(tomorrow))
+        .where(
+          (history) =>
+              history.scheduledTime.isAfter(today) &&
+              history.scheduledTime.isBefore(tomorrow),
+        )
         .toList()
       ..sort((a, b) => a.scheduledTime.compareTo(b.scheduledTime));
   }
@@ -69,14 +71,18 @@ class IntakeHistoryProvider extends ChangeNotifier {
 
     return {
       'total': rangeHistories.length,
-      'taken':
-          rangeHistories.where((h) => h.status == IntakeStatus.taken).length,
-      'missed':
-          rangeHistories.where((h) => h.status == IntakeStatus.missed).length,
-      'skipped':
-          rangeHistories.where((h) => h.status == IntakeStatus.skipped).length,
-      'pending':
-          rangeHistories.where((h) => h.status == IntakeStatus.pending).length,
+      'taken': rangeHistories
+          .where((h) => h.status == IntakeStatus.taken)
+          .length,
+      'missed': rangeHistories
+          .where((h) => h.status == IntakeStatus.missed)
+          .length,
+      'skipped': rangeHistories
+          .where((h) => h.status == IntakeStatus.skipped)
+          .length,
+      'pending': rangeHistories
+          .where((h) => h.status == IntakeStatus.pending)
+          .length,
     };
   }
 
@@ -127,7 +133,7 @@ class IntakeHistoryProvider extends ChangeNotifier {
   /// Add new intake history
   Future<void> addHistory(IntakeHistory history) async {
     _histories.add(history);
-    await _storageService.saveIntakeHistories(_histories);
+    await _dbService.saveIntakeHistory(history);
     notifyListeners();
   }
 
@@ -139,7 +145,7 @@ class IntakeHistoryProvider extends ChangeNotifier {
         status: IntakeStatus.taken,
         takenAt: DateTime.now(),
       );
-      await _storageService.saveIntakeHistories(_histories);
+      await _dbService.updateIntakeHistory(_histories[index]);
       notifyListeners();
     }
   }
@@ -151,7 +157,7 @@ class IntakeHistoryProvider extends ChangeNotifier {
       _histories[index] = _histories[index].copyWith(
         status: IntakeStatus.skipped,
       );
-      await _storageService.saveIntakeHistories(_histories);
+      await _dbService.updateIntakeHistory(_histories[index]);
       notifyListeners();
     }
   }
@@ -163,18 +169,16 @@ class IntakeHistoryProvider extends ChangeNotifier {
 
     for (int i = 0; i < _histories.length; i++) {
       if (_histories[i].status == IntakeStatus.pending &&
-          _histories[i]
-              .scheduledTime
-              .isBefore(now.subtract(const Duration(hours: 1)))) {
-        _histories[i] = _histories[i].copyWith(
-          status: IntakeStatus.missed,
-        );
+          _histories[i].scheduledTime.isBefore(
+            now.subtract(const Duration(hours: 1)),
+          )) {
+        _histories[i] = _histories[i].copyWith(status: IntakeStatus.missed);
+        await _dbService.updateIntakeHistory(_histories[i]);
         hasChanges = true;
       }
     }
 
     if (hasChanges) {
-      await _storageService.saveIntakeHistories(_histories);
       notifyListeners();
     }
   }
@@ -184,7 +188,7 @@ class IntakeHistoryProvider extends ChangeNotifier {
     final index = _histories.indexWhere((h) => h.id == history.id);
     if (index != -1) {
       _histories[index] = history;
-      await _storageService.saveIntakeHistories(_histories);
+      await _dbService.updateIntakeHistory(history);
       notifyListeners();
     }
   }
@@ -192,21 +196,28 @@ class IntakeHistoryProvider extends ChangeNotifier {
   /// Delete history
   Future<void> deleteHistory(String historyId) async {
     _histories.removeWhere((h) => h.id == historyId);
-    await _storageService.saveIntakeHistories(_histories);
+    await _dbService.deleteIntakeHistory(historyId);
     notifyListeners();
   }
 
   /// Delete all histories for a medication
   Future<void> deleteHistoriesForMedication(String medicationId) async {
+    final historiesToDelete = _histories
+        .where((h) => h.medicationId == medicationId)
+        .toList();
     _histories.removeWhere((h) => h.medicationId == medicationId);
-    await _storageService.saveIntakeHistories(_histories);
+    for (final history in historiesToDelete) {
+      await _dbService.deleteIntakeHistory(history.id);
+    }
     notifyListeners();
   }
 
   /// Clear all histories
   Future<void> clearAllHistories() async {
+    for (final history in _histories) {
+      await _dbService.deleteIntakeHistory(history.id);
+    }
     _histories.clear();
-    await _storageService.saveIntakeHistories(_histories);
     notifyListeners();
   }
 }

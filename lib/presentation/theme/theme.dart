@@ -54,7 +54,7 @@ class AppTheme {
     ),
 
     // Card
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
       elevation: 2,
       color: Colors.white,
       shadowColor: Colors.black.withOpacity(0.1),
@@ -251,7 +251,7 @@ class AppTheme {
     ),
 
     // Card
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
       elevation: 2,
       color: const Color(0xFF2C2C2C),
       shadowColor: Colors.black.withOpacity(0.3),

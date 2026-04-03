@@ -306,6 +306,61 @@ class NotificationService {
     _listeners.clear();
   }
 
+  /// Check if notifications are enabled
+  Future<bool> areNotificationsEnabled() async {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final AndroidFlutterLocalNotificationsPlugin? androidImplementation =
+          _notificationsPlugin.resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+
+      final bool? granted =
+          await androidImplementation?.areNotificationsEnabled();
+      return granted ?? false;
+    } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+      final bool? granted = await _notificationsPlugin
+          .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin>()
+          ?.requestPermissions(
+            alert: true,
+            badge: true,
+            sound: true,
+          );
+      return granted ?? false;
+    }
+    return false;
+  }
+
+  /// Request notification permissions with user-friendly prompt
+  Future<bool> requestPermissions() async {
+    debugPrint(
+        '🔔 [NotificationService] Requesting notification permissions...');
+
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final AndroidFlutterLocalNotificationsPlugin? androidImplementation =
+          _notificationsPlugin.resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+
+      final bool? granted =
+          await androidImplementation?.requestNotificationsPermission();
+      debugPrint(
+          '🔔 [NotificationService] Android permission granted: $granted');
+      return granted ?? false;
+    } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+      final bool? granted = await _notificationsPlugin
+          .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin>()
+          ?.requestPermissions(
+            alert: true,
+            badge: true,
+            sound: true,
+          );
+      debugPrint('🔔 [NotificationService] iOS permission granted: $granted');
+      return granted ?? false;
+    }
+
+    return false;
+  }
+
   /// Helper method to get unit string (without localization for notifications)
   String _getUnitString(Unit unit) {
     switch (unit) {
